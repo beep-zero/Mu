@@ -176,7 +176,7 @@
     <header class="w-full max-w-sm flex items-center justify-between z-20 shrink-0">
         <!-- Enlarged Logo Container -->
         <div class="flex items-center select-none shrink-0" oncontextmenu="return false;">
-            <img src="1000115918.png" alt="Logo" draggable="false" oncontextmenu="return false;" class="h-16 sm:h-20 max-w-[190px] w-auto object-contain protected-img">
+            <img src="1000115918.webp" alt="Logo" draggable="false" oncontextmenu="return false;" class="h-16 sm:h-20 max-w-[190px] w-auto object-contain protected-img">
         </div>
 
         <div class="flex items-center space-x-3">
@@ -384,11 +384,13 @@
         // =========================================================
         // CONFIGURATION
         // =========================================================
-        const NO_COVER_VINYL_IMG = 'No im.png';
-        const SCREEN_BLEND_VINYL_IMG = 'Blend.png';
+        const NO_COVER_VINYL_IMG = 'No im.webp';
+        const SCREEN_BLEND_VINYL_IMG = 'Blend.webp';
         const GOOGLE_DRIVE_API_URL = 'https://script.google.com/macros/s/AKfycbxx-ODXqvrYxJOR6BzIOfzzeKC3iCjW9ANifKvRp5QpkeVUOt3XdGogWOoGiiJ77BxUoQ/exec';
         const WORKER_PROXY_BASE = 'https://audio-drive-proxy.anannaytanamay.workers.dev/?url=';
         const PLAYLIST_CACHE_KEY = 'vinyl_player_playlist_v1';
+        const MAX_CACHED_BLOBS = 6; // LRU cap to protect RAM during long sessions
+        const META_RANGE_BYTES = 262144; // 256 KB header slice for ID3/cover art
 
         // Inline SVG Definitions
         const PLAY_SVG = `<svg class="w-8 h-8 sm:w-9 sm:h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>`;
@@ -402,7 +404,10 @@
             isShuffle: false,
             repeatMode: 'none',
             currentTheme: 'theme-original-dark',
-            inFlightFetches: new Map()
+            blobOrder: [],            // LRU list of track indices with cached blobUrls
+            metaController: null,     // AbortController for 256 KB side-lane metadata fetch
+            cacheController: null,    // AbortController for background full-blob promotion
+            promotionStartedFor: null // Track src currently being promoted to blob cache
         };
 
         // --- DOM Elements ---
@@ -474,6 +479,11 @@
             };
         }
 
+        // Build Cloudflare Worker proxy URL for a Drive track
+        function getProxyUrl(src) {
+            return WORKER_PROXY_BASE + encodeURIComponent(src);
+        }
+
         // Update vinyl artwork layer cleanly
         function applyArtwork(artUrl) {
             if (artUrl) {
@@ -486,6 +496,27 @@
                 albumArtImg.classList.add('hidden');
                 vinylOverlayImg.src = NO_COVER_VINYL_IMG;
                 vinylOverlayImg.style.mixBlendMode = 'normal';
+            }
+        }
+
+        // LRU cache helper: keep only MAX_CACHED_BLOBS active blob URLs
+        function touchBlobLRU(index) {
+            state.blobOrder = state.blobOrder.filter(i => i !== index);
+            state.blobOrder.push(index);
+
+            while (state.blobOrder.length > MAX_CACHED_BLOBS) {
+                const evictIdx = state.blobOrder.shift();
+                if (evictIdx === state.currentIndex) {
+                    // Never revoke the currently playing blob
+                    state.blobOrder.push(evictIdx);
+                    if (state.blobOrder.length <= MAX_CACHED_BLOBS) break;
+                    continue;
+                }
+                const evictTrack = state.playlist[evictIdx];
+                if (evictTrack && evictTrack.blobUrl) {
+                    URL.revokeObjectURL(evictTrack.blobUrl);
+                    evictTrack.blobUrl = null;
+                }
             }
         }
 
@@ -521,49 +552,100 @@
             });
         }
 
-        // Fetch, cache, and extract metadata for a remote track (deduplicated)
-        async function fetchAndCacheTrack(index) {
-            const track = state.playlist[index];
-            if (!track || track.isLocal) return null;
-            if (track.blobUrl) return track;
-
-            if (state.inFlightFetches.has(track.src)) {
-                return state.inFlightFetches.get(track.src);
+        // Cancel any in-flight side-lane/cache fetches when user skips or picks a new track
+        function abortBackgroundFetches() {
+            if (state.metaController) {
+                state.metaController.abort();
+                state.metaController = null;
             }
+            if (state.cacheController) {
+                state.cacheController.abort();
+                state.cacheController = null;
+            }
+            state.promotionStartedFor = null;
+        }
 
-            const promise = (async () => {
-                const workerProxyUrl = WORKER_PROXY_BASE + encodeURIComponent(track.src);
-                const response = await fetch(workerProxyUrl);
-                if (!response.ok) throw new Error('Proxy fetch failed');
+        // SIDE LANE: Lightweight Range fetch (256 KB) for cover art & artist tags
+        async function fetchSideLaneMetadata(index) {
+            const track = state.playlist[index];
+            if (!track || track.isLocal || track.metaLoaded) return;
 
-                const blob = await response.blob();
-                track.blobUrl = URL.createObjectURL(blob);
+            const controller = new AbortController();
+            state.metaController = controller;
 
-                const meta = await extractMetadata(blob);
+            try {
+                const res = await fetch(getProxyUrl(track.src), {
+                    headers: { Range: `bytes=0-${META_RANGE_BYTES - 1}` },
+                    signal: controller.signal
+                });
+                if (!res.ok) return;
+
+                const chunk = await res.blob();
+                if (controller.signal.aborted) return;
+
+                const meta = await extractMetadata(chunk);
+                track.metaLoaded = true;
+
                 if (meta.title) track.title = cleanTrackString(meta.title) || track.title;
                 if (meta.artist) track.artist = meta.artist;
                 if (meta.art) track.art = meta.art;
 
-                state.inFlightFetches.delete(track.src);
-                return track;
-            })().catch(err => {
-                state.inFlightFetches.delete(track.src);
-                throw err;
-            });
-
-            state.inFlightFetches.set(track.src, promise);
-            return promise;
+                if (state.currentIndex === index) {
+                    songTitle.textContent = track.title || 'Unknown Title';
+                    songArtist.textContent = sanitizeArtist(track.artist) || 'Unknown Artist';
+                    if (meta.art) applyArtwork(meta.art);
+                }
+                updatePlaylistUI();
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    console.warn('Side-lane metadata fetch skipped:', err);
+                }
+            }
         }
 
-        // Silently prefetch the next track so skipping is instant
-        function prefetchNextTrack(currentIndex) {
-            if (state.playlist.length <= 1) return;
-            const nextIndex = (currentIndex + 1) % state.playlist.length;
-            const nextTrack = state.playlist[nextIndex];
-            if (nextTrack && !nextTrack.isLocal && !nextTrack.blobUrl) {
-                fetchAndCacheTrack(nextIndex)
-                    .then(() => updatePlaylistUI())
-                    .catch(() => {});
+        // CACHE LANE: Silently promote the current track to a blobUrl after user listens past 25%
+        async function promoteTrackToBlobCache(index) {
+            const track = state.playlist[index];
+            if (!track || track.isLocal || track.blobUrl || state.promotionStartedFor === track.src) return;
+
+            state.promotionStartedFor = track.src;
+            const controller = new AbortController();
+            state.cacheController = controller;
+
+            try {
+                const res = await fetch(getProxyUrl(track.src), { signal: controller.signal });
+                if (!res.ok) return;
+
+                const blob = await res.blob();
+                if (controller.signal.aborted) return;
+
+                track.blobUrl = URL.createObjectURL(blob);
+                touchBlobLRU(index);
+
+                // If 256 KB header wasn't enough for a huge cover image, extract now
+                if (!track.art) {
+                    const meta = await extractMetadata(blob);
+                    track.metaLoaded = true;
+                    if (meta.title) track.title = cleanTrackString(meta.title) || track.title;
+                    if (meta.artist) track.artist = meta.artist;
+                    if (meta.art) {
+                        track.art = meta.art;
+                        if (state.currentIndex === index) applyArtwork(meta.art);
+                    }
+                    if (state.currentIndex === index) {
+                        songTitle.textContent = track.title || 'Unknown Title';
+                        songArtist.textContent = sanitizeArtist(track.artist) || 'Unknown Artist';
+                    }
+                    updatePlaylistUI();
+                }
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    console.warn('Background blob promotion failed:', err);
+                }
+            } finally {
+                if (state.promotionStartedFor === track.src) {
+                    state.promotionStartedFor = null;
+                }
             }
         }
 
@@ -578,8 +660,11 @@
             }
         }
 
-        async function loadTrack(index) {
+        // TWO-LANE LOAD: Instant stream (or cached blob) + parallel metadata fetch
+        function loadTrack(index, autoPlay = false) {
             if (index < 0 || index >= state.playlist.length) return;
+
+            abortBackgroundFetches();
             state.currentIndex = index;
             const track = state.playlist[index];
 
@@ -589,49 +674,20 @@
             applyArtwork(track.art || null);
             updatePlaylistUI();
 
-            // Local files already use a blob: URL
+            // FAST LANE: Pick cached blob if ready, otherwise stream straight from Worker URL
             if (track.isLocal) {
                 audioPlayer.src = track.src;
-                if (state.isPlaying) {
-                    audioPlayer.play().then(() => setPlayState(true)).catch(err => console.log('Playback error:', err));
-                }
-                return;
-            }
-
-            // Cached remote track
-            if (track.blobUrl) {
+            } else if (track.blobUrl) {
+                touchBlobLRU(index);
                 audioPlayer.src = track.blobUrl;
-                if (state.isPlaying) {
-                    audioPlayer.play().then(() => setPlayState(true)).catch(err => console.log('Playback error:', err));
-                }
-                prefetchNextTrack(index);
-                return;
+            } else {
+                audioPlayer.src = getProxyUrl(track.src);
+                // SIDE LANE: Pull ID3/cover art in parallel without blocking playback
+                fetchSideLaneMetadata(index);
             }
 
-            // Fetch via Cloudflare Worker proxy
-            try {
-                songTitle.textContent = 'Loading ' + (track.title || 'Track') + '...';
-                await fetchAndCacheTrack(index);
-
-                if (state.currentIndex === index) {
-                    songTitle.textContent = track.title || 'Unknown Title';
-                    songArtist.textContent = sanitizeArtist(track.artist) || 'Unknown Artist';
-                    applyArtwork(track.art || null);
-                    audioPlayer.src = track.blobUrl;
-
-                    if (state.isPlaying) {
-                        audioPlayer.play().then(() => setPlayState(true)).catch(err => console.log('Playback error:', err));
-                    }
-                }
-                updatePlaylistUI();
-                prefetchNextTrack(index);
-            } catch (err) {
-                console.warn('Blob caching via worker failed, falling back to direct link:', err);
-                if (state.currentIndex === index) {
-                    audioPlayer.src = track.src;
-                    songTitle.textContent = track.title || 'Unknown Title';
-                    songArtist.textContent = sanitizeArtist(track.artist) || 'Unknown Artist';
-                }
+            if (autoPlay || state.isPlaying) {
+                audioPlayer.play().then(() => setPlayState(true)).catch(err => console.log('Playback error:', err));
             }
         }
 
@@ -642,7 +698,8 @@
             }
 
             if (state.currentIndex === -1 && state.playlist.length > 0) {
-                loadTrack(0);
+                loadTrack(0, true);
+                return;
             }
 
             if (!audioPlayer.src) return;
@@ -667,20 +724,18 @@
             if (state.playlist.length === 0) return;
             if (state.isShuffle) {
                 const randomIndex = Math.floor(Math.random() * state.playlist.length);
-                loadTrack(randomIndex);
+                loadTrack(randomIndex, true);
             } else {
                 const nextIndex = (state.currentIndex + 1) % state.playlist.length;
-                loadTrack(nextIndex);
+                loadTrack(nextIndex, true);
             }
-            audioPlayer.play().then(() => setPlayState(true)).catch(err => console.log('Playback error:', err));
         }
 
         function playPrevTrack() {
             if (state.playlist.length === 0) return;
             let prevIndex = state.currentIndex - 1;
             if (prevIndex < 0) prevIndex = state.playlist.length - 1;
-            loadTrack(prevIndex);
-            audioPlayer.play().then(() => setPlayState(true)).catch(err => console.log('Playback error:', err));
+            loadTrack(prevIndex, true);
         }
 
         function formatTime(seconds) {
@@ -721,10 +776,7 @@
                 item.className = `p-2.5 rounded-xl flex items-center justify-between cursor-pointer transition-all ${
                     isCurrent ? 'bg-white/20 border border-white/20' : 'hover:bg-white/10'
                 }`;
-                item.onclick = () => {
-                    loadTrack(idx);
-                    audioPlayer.play().then(() => setPlayState(true)).catch(err => console.log('Playback error:', err));
-                };
+                item.onclick = () => loadTrack(idx, true);
 
                 item.innerHTML = `
                     <div class="flex items-center space-x-3 truncate">
@@ -751,6 +803,8 @@
                     title: parsed.title,
                     artist: parsed.artist,
                     art: track.art || null,
+                    blobUrl: null,
+                    metaLoaded: Boolean(track.art),
                     isLocal: false
                 };
             });
@@ -766,7 +820,7 @@
                     if (Array.isArray(parsedCache) && parsedCache.length > 0) {
                         state.playlist = mapDriveData(parsedCache);
                         updatePlaylistUI();
-                        loadTrack(0);
+                        loadTrack(0, false);
                         loadedFromCache = true;
                     }
                 }
@@ -783,7 +837,7 @@
                         if (!loadedFromCache) {
                             state.playlist = mapDriveData(data);
                             updatePlaylistUI();
-                            loadTrack(0);
+                            loadTrack(0, false);
                         }
                     } else if (!loadedFromCache) {
                         playlistContainer.innerHTML = `<div class="p-4 text-center text-xs text-white/50">No audio files found in folder.</div>`;
@@ -811,6 +865,11 @@
                     progressBar.value = progress;
                     subTimeStart.textContent = formatTime(audioPlayer.currentTime);
                     subTimeEnd.textContent = formatTime(audioPlayer.duration);
+
+                    // CACHE LANE: Promote to blob cache after listening past 25%
+                    if (progress >= 25 && state.currentIndex >= 0) {
+                        promoteTrackToBlobCache(state.currentIndex);
+                    }
                 } else {
                     progressBar.value = 0;
                     subTimeStart.textContent = '0:00';
@@ -894,6 +953,7 @@
                         artist: parsed.artist,
                         src: URL.createObjectURL(file),
                         art: meta.art || null,
+                        metaLoaded: true,
                         isLocal: true
                     });
                 }
