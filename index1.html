@@ -175,8 +175,8 @@
     <!-- Subtle Top Control Bar -->
     <header class="w-full max-w-sm flex items-center justify-between z-20 shrink-0">
         <!-- Enlarged Logo Container -->
-        <div class="flex items-center select-none" oncontextmenu="return false;">
-            <img src="1000115918.png" alt="Logo" draggable="false" oncontextmenu="return false;" class="h-14 sm:h-16 w-auto object-contain protected-img">
+        <div class="flex items-center select-none shrink-0" oncontextmenu="return false;">
+            <img src="1000115918.png" alt="Logo" draggable="false" oncontextmenu="return false;" class="h-16 sm:h-20 max-w-[190px] w-auto object-contain protected-img">
         </div>
 
         <div class="flex items-center space-x-3">
@@ -343,7 +343,7 @@
 
             <!-- Playlist items container -->
             <div id="playlistContainer" class="flex-1 overflow-y-auto py-3 space-y-1.5 my-2">
-                <!-- Populated automatically from Google Drive -->
+                <!-- Populated automatically -->
             </div>
 
             <!-- Local Import Fallback -->
@@ -363,24 +363,18 @@
     <script>
         // Disable page zoom gestures (pinch to zoom, double tap zoom, scroll zoom)
         document.addEventListener('touchstart', function(e) {
-            if (e.touches.length > 1) {
-                e.preventDefault();
-            }
+            if (e.touches.length > 1) e.preventDefault();
         }, { passive: false });
 
         let lastTouchEnd = 0;
         document.addEventListener('touchend', function(e) {
             const now = (new Date()).getTime();
-            if (now - lastTouchEnd <= 300) {
-                e.preventDefault();
-            }
+            if (now - lastTouchEnd <= 300) e.preventDefault();
             lastTouchEnd = now;
         }, false);
 
         document.addEventListener('wheel', function(e) {
-            if (e.ctrlKey) {
-                e.preventDefault();
-            }
+            if (e.ctrlKey) e.preventDefault();
         }, { passive: false });
 
         document.addEventListener('gesturestart', function(e) {
@@ -393,6 +387,8 @@
         const NO_COVER_VINYL_IMG = 'No im.png';
         const SCREEN_BLEND_VINYL_IMG = 'Blend.png';
         const GOOGLE_DRIVE_API_URL = 'https://script.google.com/macros/s/AKfycbxx-ODXqvrYxJOR6BzIOfzzeKC3iCjW9ANifKvRp5QpkeVUOt3XdGogWOoGiiJ77BxUoQ/exec';
+        const WORKER_PROXY_BASE = 'https://audio-drive-proxy.anannaytanamay.workers.dev/?url=';
+        const PLAYLIST_CACHE_KEY = 'vinyl_player_playlist_v1';
 
         // Inline SVG Definitions
         const PLAY_SVG = `<svg class="w-8 h-8 sm:w-9 sm:h-9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>`;
@@ -405,7 +401,8 @@
             isPlaying: false,
             isShuffle: false,
             repeatMode: 'none',
-            currentTheme: 'theme-original-dark'
+            currentTheme: 'theme-original-dark',
+            inFlightFetches: new Map()
         };
 
         // --- DOM Elements ---
@@ -433,7 +430,6 @@
         const playlistContainer = document.getElementById('playlistContainer');
         const fileInput = document.getElementById('fileInput');
         const addFilesBtn = document.getElementById('addFilesBtn');
-        const volumeBtn = document.getElementById('volumeBtn');
         const volumeSlider = document.getElementById('volumeSlider');
         const volumeIcon = document.getElementById('volumeIcon');
 
@@ -448,10 +444,23 @@
             return cleaned;
         }
 
+        // Remove known ripper tags (e.g. _spotdown) and clean filename formatting
+        function cleanTrackString(str) {
+            return (str || '')
+                .replace(/\.[^/.]+$/, '')
+                .replace(/[_-]*\b(spotdown|y2mate|savefrom|ytmp3|slider)\b/gi, '')
+                .replace(/\[[^\]]*(official|audio|video|lyrics|kbps|flac|opus|hd)[^\]]*\]/gi, '')
+                .replace(/\((official|audio|video|lyrics|visualizer|mv)[^)]*\)/gi, '')
+                .replace(/[_]+/g, ' ')
+                .replace(/\s*[-–—]+\s*$/g, '')
+                .replace(/\s{2,}/g, ' ')
+                .trim();
+        }
+
         // Parse "Artist - Title" from filename if no explicit artist tag exists
         function parseTrackInfo(rawTitle, rawArtist) {
-            let title = (rawTitle || 'Unknown Title').replace(/\.[^/.]+$/, '').trim();
-            let artist = sanitizeArtist(rawArtist);
+            let title = cleanTrackString(rawTitle || 'Unknown Title');
+            let artist = cleanTrackString(sanitizeArtist(rawArtist));
 
             if (!artist && title.includes(' - ')) {
                 const parts = title.split(' - ');
@@ -512,6 +521,52 @@
             });
         }
 
+        // Fetch, cache, and extract metadata for a remote track (deduplicated)
+        async function fetchAndCacheTrack(index) {
+            const track = state.playlist[index];
+            if (!track || track.isLocal) return null;
+            if (track.blobUrl) return track;
+
+            if (state.inFlightFetches.has(track.src)) {
+                return state.inFlightFetches.get(track.src);
+            }
+
+            const promise = (async () => {
+                const workerProxyUrl = WORKER_PROXY_BASE + encodeURIComponent(track.src);
+                const response = await fetch(workerProxyUrl);
+                if (!response.ok) throw new Error('Proxy fetch failed');
+
+                const blob = await response.blob();
+                track.blobUrl = URL.createObjectURL(blob);
+
+                const meta = await extractMetadata(blob);
+                if (meta.title) track.title = cleanTrackString(meta.title) || track.title;
+                if (meta.artist) track.artist = meta.artist;
+                if (meta.art) track.art = meta.art;
+
+                state.inFlightFetches.delete(track.src);
+                return track;
+            })().catch(err => {
+                state.inFlightFetches.delete(track.src);
+                throw err;
+            });
+
+            state.inFlightFetches.set(track.src, promise);
+            return promise;
+        }
+
+        // Silently prefetch the next track so skipping is instant
+        function prefetchNextTrack(currentIndex) {
+            if (state.playlist.length <= 1) return;
+            const nextIndex = (currentIndex + 1) % state.playlist.length;
+            const nextTrack = state.playlist[nextIndex];
+            if (nextTrack && !nextTrack.isLocal && !nextTrack.blobUrl) {
+                fetchAndCacheTrack(nextIndex)
+                    .then(() => updatePlaylistUI())
+                    .catch(() => {});
+            }
+        }
+
         function setPlayState(playing) {
             state.isPlaying = playing;
             if (playing) {
@@ -528,7 +583,7 @@
             state.currentIndex = index;
             const track = state.playlist[index];
 
-            // Initial UI update from existing track info
+            // Immediate UI update
             songTitle.textContent = track.title || 'Unknown Title';
             songArtist.textContent = sanitizeArtist(track.artist) || 'Unknown Artist';
             applyArtwork(track.art || null);
@@ -543,45 +598,33 @@
                 return;
             }
 
-            // Use cached blob if already fetched for this track
+            // Cached remote track
             if (track.blobUrl) {
                 audioPlayer.src = track.blobUrl;
                 if (state.isPlaying) {
                     audioPlayer.play().then(() => setPlayState(true)).catch(err => console.log('Playback error:', err));
                 }
+                prefetchNextTrack(index);
                 return;
             }
 
-            // CACHING & METADATA EXTRACTION VIA CLOUDFLARE WORKER
+            // Fetch via Cloudflare Worker proxy
             try {
                 songTitle.textContent = 'Loading ' + (track.title || 'Track') + '...';
+                await fetchAndCacheTrack(index);
 
-                const workerProxyUrl = 'https://audio-drive-proxy.anannaytanamay.workers.dev/?url=' + encodeURIComponent(track.src);
-                const response = await fetch(workerProxyUrl);
-                if (!response.ok) throw new Error('Proxy fetch failed');
-
-                const blob = await response.blob();
-                const localBlobUrl = URL.createObjectURL(blob);
-                track.blobUrl = localBlobUrl;
-
-                // Extract embedded title, artist, and album cover art
-                const meta = await extractMetadata(blob);
-                if (meta.title) track.title = meta.title;
-                if (meta.artist) track.artist = meta.artist;
-                if (meta.art) track.art = meta.art;
-
-                // Only update UI if this track is still the active selection
                 if (state.currentIndex === index) {
                     songTitle.textContent = track.title || 'Unknown Title';
                     songArtist.textContent = sanitizeArtist(track.artist) || 'Unknown Artist';
                     applyArtwork(track.art || null);
-                    audioPlayer.src = localBlobUrl;
+                    audioPlayer.src = track.blobUrl;
 
                     if (state.isPlaying) {
                         audioPlayer.play().then(() => setPlayState(true)).catch(err => console.log('Playback error:', err));
                     }
                 }
                 updatePlaylistUI();
+                prefetchNextTrack(index);
             } catch (err) {
                 console.warn('Blob caching via worker failed, falling back to direct link:', err);
                 if (state.currentIndex === index) {
@@ -700,31 +743,57 @@
             if (window.lucide) lucide.createIcons();
         }
 
-        // Fetch songs from Google Drive on startup
+        function mapDriveData(data) {
+            return data.map(track => {
+                const parsed = parseTrackInfo(track.title, track.artist);
+                return {
+                    ...track,
+                    title: parsed.title,
+                    artist: parsed.artist,
+                    art: track.art || null,
+                    isLocal: false
+                };
+            });
+        }
+
+        // Load cached playlist instantly, then refresh from Google Drive in background
         function loadGoogleDriveSongs() {
+            let loadedFromCache = false;
+            try {
+                const cached = localStorage.getItem(PLAYLIST_CACHE_KEY);
+                if (cached) {
+                    const parsedCache = JSON.parse(cached);
+                    if (Array.isArray(parsedCache) && parsedCache.length > 0) {
+                        state.playlist = mapDriveData(parsedCache);
+                        updatePlaylistUI();
+                        loadTrack(0);
+                        loadedFromCache = true;
+                    }
+                }
+            } catch (e) {}
+
             fetch(GOOGLE_DRIVE_API_URL)
                 .then(res => res.json())
                 .then(data => {
                     if (data && data.length > 0) {
-                        state.playlist = data.map(track => {
-                            const parsed = parseTrackInfo(track.title, track.artist);
-                            return {
-                                ...track,
-                                title: parsed.title,
-                                artist: parsed.artist,
-                                art: track.art || null,
-                                isLocal: false
-                            };
-                        });
-                        updatePlaylistUI();
-                        loadTrack(0);
-                    } else {
+                        try {
+                            localStorage.setItem(PLAYLIST_CACHE_KEY, JSON.stringify(data));
+                        } catch (e) {}
+
+                        if (!loadedFromCache) {
+                            state.playlist = mapDriveData(data);
+                            updatePlaylistUI();
+                            loadTrack(0);
+                        }
+                    } else if (!loadedFromCache) {
                         playlistContainer.innerHTML = `<div class="p-4 text-center text-xs text-white/50">No audio files found in folder.</div>`;
                     }
                 })
                 .catch(err => {
                     console.error('Error fetching songs:', err);
-                    playlistContainer.innerHTML = `<div class="p-4 text-center text-xs text-red-400">Failed to load songs.</div>`;
+                    if (!loadedFromCache) {
+                        playlistContainer.innerHTML = `<div class="p-4 text-center text-xs text-red-400">Failed to load songs.</div>`;
+                    }
                 });
         }
 
