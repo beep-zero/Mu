@@ -73,15 +73,11 @@
         #vinylDisc.dj-mode.dj-grabbing {
             cursor: grabbing;
         }
-<button id="djToggleBtn" type="button" title="Toggle DJ Mode (Spin Disc)" aria-pressed="false" class="px-2 py-1 rounded-lg border border-white/15 text-white/70 hover:text-white transition-colors flex items-center space-x-1.5 text-[11px] font-medium">
-    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="10.5" cy="12" r="7.5"></circle>
-        <circle cx="10.5" cy="12" r="2"></circle>
-        <path d="M18.5 6.5l-4.2 6.8"></path>
-        <circle cx="18.5" cy="6.5" r="1.2" fill="currentColor"></circle>
-    </svg>
-    <span>DJ</span>
-</button>
+        #djToggleBtn.dj-active {
+            color: rgb(34 211 238);
+            background-color: rgba(34, 211, 238, 0.16);
+            border-color: rgba(34, 211, 238, 0.45);
+        }
 
         /* Protected Image Class */
         .protected-img {
@@ -248,9 +244,14 @@
         </div>
 
         <div class="flex items-center space-x-2">
-            <!-- DJ Mode Toggle -->
-            <button id="djToggleBtn" type="button" title="Toggle DJ Mode (Spin Disc)" aria-pressed="false" class="px-2 py-1 rounded-lg border border-white/15 text-white/70 hover:text-white transition-colors flex items-center space-x-1 text-[11px] font-medium">
-                <i data-lucide="disc-3" class="w-3.5 h-3.5"></i>
+            <!-- DJ Mode Toggle (refined turntable + tonearm SVG) -->
+            <button id="djToggleBtn" type="button" title="Toggle DJ Mode (Spin Disc)" aria-pressed="false" class="px-2 py-1 rounded-lg border border-white/15 text-white/70 hover:text-white transition-colors flex items-center space-x-1.5 text-[11px] font-medium">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="10.5" cy="12" r="7.5"></circle>
+                    <circle cx="10.5" cy="12" r="2"></circle>
+                    <path d="M18.5 6.5l-4.2 6.8"></path>
+                    <circle cx="18.5" cy="6.5" r="1.2" fill="currentColor"></circle>
+                </svg>
                 <span>DJ</span>
             </button>
 
@@ -264,7 +265,7 @@
                 <button id="themeBtn" title="Change Theme" class="p-1.5 text-white/70 hover:text-white transition-colors flex items-center space-x-1 text-xs">
                     <i data-lucide="palette" class="w-4 h-4"></i>
                 </button>
-
+                
                 <div id="themeMenu" class="hidden absolute right-0 mt-2 w-60 rounded-2xl bg-black/70 backdrop-blur-xl p-2 shadow-2xl border border-white/10 z-50 space-y-1 text-xs max-h-80 overflow-y-auto">
                     <button onclick="setTheme('theme-original-dark')" class="w-full text-left px-3 py-2 rounded-xl flex items-center space-x-2.5 hover:bg-white/10 transition">
                         <span class="w-4 h-4 rounded-full bg-gradient-to-b from-[#181523] to-[#0c0b10] border border-white/20 shrink-0"></span>
@@ -323,7 +324,7 @@
             <!-- Vinyl Record Container (visible circle is the sole DJ touch target) -->
             <div class="relative">
                 <div id="vinylDisc" class="vinyl-spin vinyl-paused relative w-64 h-64 sm:w-72 sm:h-72 rounded-full shadow-[0_20px_50px_rgba(0,0,0,0.6)] flex items-center justify-center overflow-hidden transition-transform duration-500">
-
+                    
                     <!-- Bottom Layer: Song Album Art Image (shown when track has art) -->
                     <img id="albumArtImg" alt="Album Cover" class="hidden absolute inset-0 w-full h-full object-cover protected-img" draggable="false" oncontextmenu="return false;">
 
@@ -354,7 +355,7 @@
                     <button id="restartBtn" title="Restart Track" class="text-white/80 hover:text-white focus:outline-none transition-transform active:scale-90">
                         <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
                     </button>
-
+                    
                     <input type="range" id="progressBar" value="0" min="0" max="100" class="horizontal-slider flex-1 accent-white" />
 
                     <!-- Vertical Volume Popover -->
@@ -505,19 +506,19 @@
             playlist: [],
             currentIndex: -1,
             isPlaying: false,
-            playbackDesired: false,     // True when user requested playback for current track
+            playbackDesired: false,
             isShuffle: false,
             repeatMode: 'none',
             currentTheme: 'theme-original-dark',
-            loadToken: 0,               // Monotonic token to ignore stale async callbacks
-            blobOrder: [],              // LRU list of track indices with cached blobUrls
-            metaController: null,       // AbortController for 256 KB side-lane metadata fetch
-            cacheController: null,      // AbortController for background full-blob promotion
-            fallbackController: null,   // AbortController for one-shot CORP/media fallback
-            promotionStartedFor: null,  // Track src currently being promoted to blob cache
-            fallbackInFlightFor: null,  // Track src currently downloading via fallback
-            fallbackAttemptedFor: new Set(), // Track srcs that already tried one-shot fallback
-            activeFallbackBlobUrl: null,// Ephemeral fallback blob URL revoked on track switch
+            loadToken: 0,
+            blobOrder: [],
+            metaController: null,
+            cacheController: null,
+            fallbackController: null,
+            promotionStartedFor: null,
+            fallbackInFlightFor: null,
+            fallbackAttemptedFor: new Set(),
+            activeFallbackBlobUrl: null,
             isUsingFallbackBlob: false,
             statusRetryHandler: null
         };
@@ -555,11 +556,9 @@
         const volumeSlider = document.getElementById('volumeSlider');
         const volumeIcon = document.getElementById('volumeIcon');
 
-        // Initialize default vinyl image state
         vinylOverlayImg.src = NO_COVER_VINYL_IMG;
         audioPlayer.volume = Number(volumeSlider.value) || 0.8;
 
-        // Escape text before injecting into HTML templates
         function escapeHtml(value) {
             return String(value ?? '')
                 .replace(/&/g, '&amp;')
@@ -569,7 +568,6 @@
                 .replace(/'/g, '&#39;');
         }
 
-        // Minimal status bar helper (hidden when idle to preserve minimalist UI)
         function setStatus(message, tone = 'info', retryHandler = null, retryLabel = 'Retry') {
             state.statusRetryHandler = typeof retryHandler === 'function' ? retryHandler : null;
             if (!message) {
@@ -599,7 +597,6 @@
             return state.playlist[state.currentIndex];
         }
 
-        // Structured audio telemetry for console diagnostics
         function logAudioEvent(eventName, extra = {}, level = 'info') {
             const track = getActiveTrack();
             const mediaErr = audioPlayer.error;
@@ -620,16 +617,11 @@
                 ...extra
             };
 
-            if (level === 'error') {
-                console.error('[AudioPlayer]', payload);
-            } else if (level === 'warn') {
-                console.warn('[AudioPlayer]', payload);
-            } else {
-                console.debug('[AudioPlayer]', payload);
-            }
+            if (level === 'error') console.error('[AudioPlayer]', payload);
+            else if (level === 'warn') console.warn('[AudioPlayer]', payload);
+            else console.debug('[AudioPlayer]', payload);
         }
 
-        // Clean any "Google Drive" placeholder from artist strings
         function sanitizeArtist(artist) {
             if (!artist) return '';
             const cleaned = String(artist).trim();
@@ -637,7 +629,6 @@
             return cleaned;
         }
 
-        // Remove known ripper tags (e.g. _spotdown, _spotdown.org) and clean filename formatting
         function cleanTrackString(str) {
             return String(str || '')
                 .replace(/\.(mp3|m4a|flac|wav|ogg|opus|aac|webm)$/i, '')
@@ -650,7 +641,6 @@
                 .trim();
         }
 
-        // Parse "Artist - Title" from filename if no explicit artist tag exists
         function parseTrackInfo(rawTitle, rawArtist) {
             let title = cleanTrackString(rawTitle || 'Unknown Title');
             let artist = cleanTrackString(sanitizeArtist(rawArtist));
@@ -667,7 +657,6 @@
             };
         }
 
-        // Normalize remote track URLs to prevent stale, double-encoded, or double-proxied entries
         function normalizeTrackSrc(rawSrc) {
             if (typeof rawSrc !== 'string') return null;
             let candidate = rawSrc.trim();
@@ -698,14 +687,12 @@
             }
         }
 
-        // Build Cloudflare Worker proxy URL for a Drive track
         function getProxyUrl(src) {
             const normalized = normalizeTrackSrc(src);
             if (!normalized) return null;
             return WORKER_PROXY_BASE + encodeURIComponent(normalized);
         }
 
-        // Check whether a response Content-Type represents playable audio rather than HTML/JSON error pages
         function isAudioContentType(contentType) {
             if (!contentType) return false;
             const mime = contentType.split(';')[0].trim().toLowerCase();
@@ -715,7 +702,6 @@
             return mime.startsWith('audio/') || mime === 'application/ogg' || mime === 'application/octet-stream';
         }
 
-        // Sniff the start of a blob to catch HTML interstitial / virus-scan pages mislabeled as octet-stream
         async function looksLikeHtmlBlob(blob) {
             if (!blob || blob.size === 0) return true;
             try {
@@ -739,7 +725,6 @@
             } catch {}
         }
 
-        // Update vinyl artwork layer cleanly without empty src self-requests
         function applyArtwork(artUrl) {
             if (artUrl) {
                 albumArtImg.src = artUrl;
@@ -754,7 +739,6 @@
             }
         }
 
-        // Revoke the ephemeral fallback blob URL when switching tracks or cleaning up
         function revokeFallbackBlob() {
             if (state.activeFallbackBlobUrl) {
                 URL.revokeObjectURL(state.activeFallbackBlobUrl);
@@ -763,7 +747,6 @@
             state.isUsingFallbackBlob = false;
         }
 
-        // Revoke all object URLs on page teardown to avoid memory leaks
         function revokeAllBlobUrls() {
             revokeFallbackBlob();
             state.playlist.forEach((track) => {
@@ -778,7 +761,6 @@
             state.blobOrder = [];
         }
 
-        // LRU cache helper: keep only MAX_CACHED_BLOBS active blob URLs
         function touchBlobLRU(index) {
             state.blobOrder = state.blobOrder.filter(i => i !== index);
             state.blobOrder.push(index);
@@ -798,7 +780,6 @@
             }
         }
 
-        // Extract ID3 / embedded cover art and artist tags from a File or Blob
         function extractMetadata(fileOrBlob) {
             return new Promise((resolve) => {
                 if (!window.jsmediatags || !fileOrBlob || fileOrBlob.size === 0) {
@@ -837,359 +818,438 @@
         }
 
         // =========================================================
-        // DJ MODE (Ring-Restricted Touch Physics + Web Audio Scratch)
+        // DJ MODE (Rolling 3.6s Window + Ring-Only Touch + Spin-Only FX)
         // =========================================================
-class VinylDjController {
-    constructor({ audioEl, discEl, toggleBtn, rpm = 33.33 }) {
-        this.audioEl = audioEl;
-        this.discEl = discEl;
-        this.toggleBtn = toggleBtn;
-        this.baseOmega = (rpm * 2 * Math.PI) / 60;
+        class RollingScratchWindow {
+            constructor(ctx, windowSec = 3.6) {
+                this.ctx = ctx;
+                this.windowSec = windowSec;
+                this.startSec = -Infinity;
+                this.endSec = -Infinity;
+                this.forwardBuffer = null;
+                this.reverseBuffer = null;
+                this.trackKey = null;
+                this.inFlightKey = null;
+                this.controller = null;
+            }
 
-        this.enabled = false;
-        this.dragging = false;
-        this.activePointerId = null;
-        this.lastAngle = 0;
-        this.lastMoveMs = 0;
-        this.visualAngle = 0;
-        this.angularVel = 0;
+            clear() {
+                if (this.controller) {
+                    this.controller.abort();
+                    this.controller = null;
+                }
+                this.startSec = -Infinity;
+                this.endSec = -Infinity;
+                this.forwardBuffer = null;
+                this.reverseBuffer = null;
+                this.trackKey = null;
+                this.inFlightKey = null;
+            }
 
-        this.ctx = null;
-        this.mediaSource = null;
-        this.deckGain = null;
-        this.scratchGain = null;
-        this.scratchFilter = null;
-        this.buffer = null;
-        this.bufferKey = null;
-        this.decodingKey = null;
-        this.activeGrain = null;
-        this.lastGrainMs = 0;
-        this.lastRafMs = 0;
-        this.rafId = null;
+            covers(trackKey, timeSec) {
+                return (
+                    this.trackKey === trackKey &&
+                    this.forwardBuffer &&
+                    timeSec >= this.startSec + 0.4 &&
+                    timeSec <= this.endSec - 0.9
+                );
+            }
 
-        this.bindEvents();
-    }
+            async ensureWindow(track, sourceUrl, timeSec, durationSec) {
+                if (!track || !sourceUrl) return null;
+                const trackKey = `${track.src}::${sourceUrl}`;
+                if (this.covers(trackKey, timeSec)) return this.forwardBuffer;
 
-    bindEvents() {
-        this.toggleBtn.addEventListener('click', () => this.toggle());
-        this.discEl.addEventListener('pointerdown', (e) => this.onPointerDown(e));
-        this.discEl.addEventListener('pointermove', (e) => this.onPointerMove(e));
-        this.discEl.addEventListener('pointerup', (e) => this.onPointerUp(e));
-        this.discEl.addEventListener('pointercancel', (e) => this.onPointerUp(e));
-        this.discEl.addEventListener('lostpointercapture', () => this.releaseDrag());
-    }
+                const winStart = Math.max(0, timeSec - 1.1);
+                const winEnd = durationSec > 0
+                    ? Math.min(durationSec, winStart + this.windowSec)
+                    : winStart + this.windowSec;
+                const flightKey = `${trackKey}@${winStart.toFixed(1)}-${winEnd.toFixed(1)}`;
+                if (this.inFlightKey === flightKey) return this.forwardBuffer;
 
-    getDiscMetrics() {
-        const rect = this.discEl.getBoundingClientRect();
-        const radius = Math.min(rect.width, rect.height) / 2;
-        return {
-            cx: rect.left + rect.width / 2,
-            cy: rect.top + rect.height / 2,
-            radius,
-            innerDeadZone: radius * 0.16
-        };
-    }
+                if (this.controller) this.controller.abort();
+                const controller = new AbortController();
+                this.controller = controller;
+                this.inFlightKey = flightKey;
 
-    isOnVisibleDisc(clientX, clientY) {
-        const { cx, cy, radius, innerDeadZone } = this.getDiscMetrics();
-        const dist = Math.hypot(clientX - cx, clientY - cy);
-        return dist >= innerDeadZone && dist <= radius;
-    }
+                try {
+                    const headers = {};
+                    if (!sourceUrl.startsWith('blob:') && durationSec > 0) {
+                        const estBytesPerSec = 24000;
+                        const startByte = Math.max(0, Math.floor(winStart * estBytesPerSec) - 65536);
+                        const endByte = Math.max(startByte + 262144, Math.ceil(winEnd * estBytesPerSec) + 131072);
+                        headers.Range = `bytes=${startByte}-${endByte}`;
+                    }
 
-    getPointerAngle(clientX, clientY) {
-        const { cx, cy } = this.getDiscMetrics();
-        return Math.atan2(clientY - cy, clientX - cx);
-    }
+                    const res = await fetch(sourceUrl, { mode: 'cors', headers, signal: controller.signal });
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-    normalizeDelta(delta) {
-        while (delta > Math.PI) delta -= Math.PI * 2;
-        while (delta < -Math.PI) delta += Math.PI * 2;
-        return delta;
-    }
+                    const arr = await res.arrayBuffer();
+                    if (controller.signal.aborted) return null;
 
-    ensureAudioGraph() {
-        if (this.ctx) return;
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        this.ctx = new AudioCtx();
+                    const decoded = await this.ctx.decodeAudioData(arr);
+                    if (controller.signal.aborted) return null;
 
-        this.deckGain = this.ctx.createGain();
-        this.deckGain.gain.value = 1;
+                    const rev = this.ctx.createBuffer(
+                        decoded.numberOfChannels,
+                        decoded.length,
+                        decoded.sampleRate
+                    );
+                    for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
+                        const inp = decoded.getChannelData(ch);
+                        const out = rev.getChannelData(ch);
+                        for (let i = 0, j = inp.length - 1; i < inp.length; i++, j--) {
+                            out[i] = inp[j];
+                        }
+                    }
 
-        this.scratchFilter = this.ctx.createBiquadFilter();
-        this.scratchFilter.type = 'lowpass';
-        this.scratchFilter.frequency.value = 3600;
-        this.scratchFilter.Q.value = 0.8;
-
-        this.scratchGain = this.ctx.createGain();
-        this.scratchGain.gain.value = 0;
-
-        try {
-            this.mediaSource = this.ctx.createMediaElementSource(this.audioEl);
-            this.mediaSource.connect(this.deckGain);
-            this.deckGain.connect(this.ctx.destination);
-        } catch {
-            this.mediaSource = null;
-        }
-
-        this.scratchFilter.connect(this.scratchGain);
-        this.scratchGain.connect(this.ctx.destination);
-    }
-
-    setGain(vol) {
-        if (!this.ctx || !this.deckGain) return;
-        const clamped = Math.max(0, Math.min(1, vol));
-        if (!this.dragging) {
-            this.deckGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.02);
-        }
-        if (this.scratchGain) {
-            this.scratchGain.gain.setTargetAtTime(this.dragging ? clamped * 0.85 : 0, this.ctx.currentTime, 0.02);
-        }
-    }
-
-    async ensureDecodedForActiveTrack() {
-        const track = getActiveTrack();
-        if (!track) return null;
-
-        const sourceUrl = track.blobUrl
-            || (state.isUsingFallbackBlob ? state.activeFallbackBlobUrl : null)
-            || (track.isLocal ? track.src : getProxyUrl(track.src));
-        if (!sourceUrl) return null;
-
-        const key = `${track.src}::${sourceUrl}`;
-        if (this.bufferKey === key && this.buffer) return this.buffer;
-        if (this.decodingKey === key) return null;
-
-        this.decodingKey = key;
-        try {
-            this.ensureAudioGraph();
-            if (this.ctx.state === 'suspended') await this.ctx.resume();
-
-            const res = await fetch(sourceUrl, { mode: 'cors' });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const arr = await res.arrayBuffer();
-            const decoded = await this.ctx.decodeAudioData(arr);
-            if (!this.enabled) return null;
-
-            this.buffer = decoded;
-            this.bufferKey = key;
-            return decoded;
-        } catch {
-            return null;
-        } finally {
-            if (this.decodingKey === key) this.decodingKey = null;
-        }
-    }
-
-    async toggle() {
-        if (this.enabled) this.exit();
-        else await this.enter();
-    }
-
-    async enter() {
-        this.enabled = true;
-        this.toggleBtn.setAttribute('aria-pressed', 'true');
-        this.toggleBtn.classList.add('dj-active');
-        this.discEl.classList.add('dj-mode');
-
-        this.ensureAudioGraph();
-        if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
-        }
-
-        // Keep normal playback running instead of stopping the track
-        this.audioEl.preservesPitch = false;
-        this.audioEl.playbackRate = 1;
-        if (this.audioEl.paused && this.audioEl.getAttribute('src')) {
-            state.playbackDesired = true;
-            safePlay(state.loadToken);
-        }
-
-        this.angularVel = this.baseOmega;
-        this.lastRafMs = performance.now();
-        setStatus('DJ Mode on — spin the disc ring to bend/scratch.', 'info');
-        this.startLoop();
-        this.ensureDecodedForActiveTrack();
-    }
-
-    exit() {
-        this.enabled = false;
-        this.releaseDrag();
-        this.stopLoop();
-        this.stopGrain();
-
-        this.audioEl.playbackRate = 1;
-        if (this.ctx && this.deckGain) {
-            this.deckGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.03);
-        }
-
-        this.toggleBtn.setAttribute('aria-pressed', 'false');
-        this.toggleBtn.classList.remove('dj-active');
-        this.discEl.classList.remove('dj-mode');
-        this.discEl.style.transform = '';
-        setStatus('');
-    }
-
-    onTrackChanged() {
-        this.stopGrain();
-        this.buffer = null;
-        this.bufferKey = null;
-        this.audioEl.playbackRate = 1;
-        if (this.enabled) this.ensureDecodedForActiveTrack();
-    }
-
-    reset() {
-        this.buffer = null;
-        this.bufferKey = null;
-        if (this.enabled) this.exit();
-    }
-
-    onPointerDown(e) {
-        if (!this.enabled) return;
-        if (!this.isOnVisibleDisc(e.clientX, e.clientY)) return;
-
-        e.preventDefault();
-        this.dragging = true;
-        this.activePointerId = e.pointerId;
-        this.discEl.classList.add('dj-grabbing');
-        try { this.discEl.setPointerCapture(e.pointerId); } catch {}
-
-        this.lastAngle = this.getPointerAngle(e.clientX, e.clientY);
-        this.lastMoveMs = performance.now();
-        this.angularVel = 0;
-
-        if (this.ctx && this.deckGain) {
-            this.deckGain.gain.setTargetAtTime(0.08, this.ctx.currentTime, 0.015);
-        }
-    }
-
-    onPointerMove(e) {
-        if (!this.enabled || !this.dragging || e.pointerId !== this.activePointerId) return;
-        e.preventDefault();
-
-        const now = performance.now();
-        const nextAngle = this.getPointerAngle(e.clientX, e.clientY);
-        const delta = this.normalizeDelta(nextAngle - this.lastAngle);
-        if (Math.abs(delta) < 0.004) return;
-
-        const dtSec = Math.max((now - this.lastMoveMs) / 1000, 0.008);
-        this.visualAngle += delta;
-        this.discEl.style.transform = `rotate(${this.visualAngle}rad)`;
-
-        const omega = delta / dtSec;
-        const ratio = Math.max(-3.0, Math.min(3.0, omega / this.baseOmega));
-        this.angularVel = ratio * this.baseOmega;
-
-        // Smoothly sync <audio> currentTime while spinning
-        const dur = Number.isFinite(this.audioEl.duration) ? this.audioEl.duration : 0;
-        if (dur > 0) {
-            const nextTime = Math.max(0, Math.min(dur - 0.05, this.audioEl.currentTime + delta / this.baseOmega));
-            this.audioEl.currentTime = nextTime;
-        }
-
-        // Bend pitch for forward motion; play windowed grain only while actively dragging
-        this.audioEl.playbackRate = Math.max(0.35, Math.min(2.2, Math.abs(ratio) || 1));
-        this.triggerSmoothGrain(ratio, now);
-
-        this.lastAngle = nextAngle;
-        this.lastMoveMs = now;
-    }
-
-    onPointerUp(e) {
-        if (!this.dragging) return;
-        if (e && this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
-        this.releaseDrag();
-    }
-
-    releaseDrag() {
-        if (!this.dragging) return;
-        this.dragging = false;
-        this.activePointerId = null;
-        this.discEl.classList.remove('dj-grabbing');
-        this.stopGrain();
-
-        this.audioEl.playbackRate = 1;
-        if (this.ctx && this.deckGain) {
-            this.deckGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.04);
-        }
-        if (this.audioEl.paused && this.audioEl.getAttribute('src')) {
-            safePlay(state.loadToken);
-        }
-    }
-
-    // Windowed grain with raised-cosine fade-in/out to avoid harsh clicks
-    triggerSmoothGrain(ratio, nowMs) {
-        if (!this.ctx || !this.buffer || !this.dragging) return;
-        if (nowMs - this.lastGrainMs < 65) return;
-        this.lastGrainMs = nowMs;
-
-        const sampleRate = this.buffer.sampleRate;
-        const grainSec = 0.16;
-        const grainLen = Math.floor(sampleRate * grainSec);
-        const centerSec = Math.max(0, Math.min(this.buffer.duration - grainSec, this.audioEl.currentTime));
-        const startSample = Math.floor(centerSec * sampleRate);
-        const reverse = ratio < 0;
-
-        const grainBuffer = this.ctx.createBuffer(this.buffer.numberOfChannels, grainLen, sampleRate);
-        for (let ch = 0; ch < this.buffer.numberOfChannels; ch++) {
-            const src = this.buffer.getChannelData(ch);
-            const dst = grainBuffer.getChannelData(ch);
-            for (let i = 0; i < grainLen; i++) {
-                const srcIdx = reverse
-                    ? Math.min(src.length - 1, Math.max(0, startSample + (grainLen - 1 - i)))
-                    : Math.min(src.length - 1, startSample + i);
-                const env = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (grainLen - 1)));
-                dst[i] = src[srcIdx] * env;
+                    this.trackKey = trackKey;
+                    this.startSec = winStart;
+                    this.endSec = Math.min(winEnd, winStart + decoded.duration);
+                    this.forwardBuffer = decoded;
+                    this.reverseBuffer = rev;
+                    return decoded;
+                } catch (err) {
+                    if (err && err.name !== 'AbortError') {
+                        console.warn('[DJWindow] Slice decode skipped:', err);
+                    }
+                    return null;
+                } finally {
+                    if (this.controller === controller) this.controller = null;
+                    if (this.inFlightKey === flightKey) this.inFlightKey = null;
+                }
             }
         }
 
-        this.stopGrain();
-        const node = this.ctx.createBufferSource();
-        node.buffer = grainBuffer;
-        node.playbackRate.value = Math.max(0.4, Math.min(2.4, Math.abs(ratio)));
+        class VinylDjController {
+            constructor({ audioEl, discEl, toggleBtn, rpm = 33.33 }) {
+                this.audioEl = audioEl;
+                this.discEl = discEl;
+                this.toggleBtn = toggleBtn;
+                this.baseOmega = (rpm * 2 * Math.PI) / 60;
 
-        const cutoff = Math.min(12000, Math.max(900, Math.abs(ratio) * 3200));
-        this.scratchFilter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.02);
-        this.scratchGain.gain.setTargetAtTime((Number(this.audioEl.volume) || 0.8) * 0.8, this.ctx.currentTime, 0.015);
+                this.enabled = false;
+                this.dragging = false;
+                this.activePointerId = null;
+                this.lastAngle = 0;
+                this.lastMoveMs = 0;
+                this.visualAngle = 0;
+                this.angularVel = 0;
 
-        node.connect(this.scratchFilter);
-        node.start();
-        this.activeGrain = node;
-    }
+                this.ctx = null;
+                this.mediaSource = null;
+                this.deckGain = null;
+                this.scratchGain = null;
+                this.scratchFilter = null;
+                this.scratchWindow = null;
+                this.activeGrain = null;
+                this.lastGrainMs = 0;
+                this.lastRafMs = 0;
+                this.rafId = null;
 
-    stopGrain() {
-        if (!this.activeGrain) return;
-        try { this.activeGrain.stop(); } catch {}
-        try { this.activeGrain.disconnect(); } catch {}
-        this.activeGrain = null;
-    }
+                this.bindEvents();
+            }
 
-    startLoop() {
-        this.stopLoop();
-        this.lastRafMs = performance.now();
-        const tick = (now) => {
-            if (!this.enabled) return;
-            const dt = Math.min((now - this.lastRafMs) / 1000, 0.05);
-            this.lastRafMs = now;
+            bindEvents() {
+                this.toggleBtn.addEventListener('click', () => this.toggle());
+                this.discEl.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+                this.discEl.addEventListener('pointermove', (e) => this.onPointerMove(e));
+                this.discEl.addEventListener('pointerup', (e) => this.onPointerUp(e));
+                this.discEl.addEventListener('pointercancel', (e) => this.onPointerUp(e));
+                this.discEl.addEventListener('lostpointercapture', () => this.releaseDrag());
+            }
 
-            // Visual platter only; never triggers scratch audio without active touch
-            if (!this.dragging) {
-                const spinOmega = this.audioEl.paused ? 0 : this.baseOmega;
-                this.visualAngle += spinOmega * dt;
+            getDiscMetrics() {
+                const rect = this.discEl.getBoundingClientRect();
+                const radius = Math.min(rect.width, rect.height) / 2;
+                return {
+                    cx: rect.left + rect.width / 2,
+                    cy: rect.top + rect.height / 2,
+                    radius,
+                    innerDeadZone: radius * 0.16
+                };
+            }
+
+            isOnVisibleDisc(clientX, clientY) {
+                const { cx, cy, radius, innerDeadZone } = this.getDiscMetrics();
+                const dist = Math.hypot(clientX - cx, clientY - cy);
+                return dist >= innerDeadZone && dist <= radius;
+            }
+
+            getPointerAngle(clientX, clientY) {
+                const { cx, cy } = this.getDiscMetrics();
+                return Math.atan2(clientY - cy, clientX - cx);
+            }
+
+            normalizeDelta(delta) {
+                while (delta > Math.PI) delta -= Math.PI * 2;
+                while (delta < -Math.PI) delta += Math.PI * 2;
+                return delta;
+            }
+
+            ensureAudioGraph() {
+                if (this.ctx) return;
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioCtx();
+
+                this.deckGain = this.ctx.createGain();
+                this.deckGain.gain.value = 1;
+
+                this.scratchFilter = this.ctx.createBiquadFilter();
+                this.scratchFilter.type = 'lowpass';
+                this.scratchFilter.frequency.value = 3600;
+                this.scratchFilter.Q.value = 0.8;
+
+                this.scratchGain = this.ctx.createGain();
+                this.scratchGain.gain.value = 0;
+
+                try {
+                    this.mediaSource = this.ctx.createMediaElementSource(this.audioEl);
+                    this.mediaSource.connect(this.deckGain);
+                    this.deckGain.connect(this.ctx.destination);
+                } catch {
+                    this.mediaSource = null;
+                }
+
+                this.scratchFilter.connect(this.scratchGain);
+                this.scratchGain.connect(this.ctx.destination);
+                this.scratchWindow = new RollingScratchWindow(this.ctx, 3.6);
+            }
+
+            setGain(vol) {
+                if (!this.ctx || !this.deckGain) return;
+                const clamped = Math.max(0, Math.min(1, vol));
+                if (!this.dragging) {
+                    this.deckGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.02);
+                }
+                if (this.scratchGain) {
+                    this.scratchGain.gain.setTargetAtTime(this.dragging ? clamped * 0.85 : 0, this.ctx.currentTime, 0.02);
+                }
+            }
+
+            refreshRollingWindow() {
+                if (!this.enabled || !this.ctx || !this.scratchWindow) return;
+                const track = getActiveTrack();
+                if (!track) return;
+                const sourceUrl = track.blobUrl
+                    || (state.isUsingFallbackBlob ? state.activeFallbackBlobUrl : null)
+                    || (track.isLocal ? track.src : getProxyUrl(track.src));
+                const dur = Number.isFinite(this.audioEl.duration) ? this.audioEl.duration : 0;
+                this.scratchWindow.ensureWindow(track, sourceUrl, this.audioEl.currentTime || 0, dur);
+            }
+
+            async toggle() {
+                if (this.enabled) this.exit();
+                else await this.enter();
+            }
+
+            async enter() {
+                this.enabled = true;
+                this.toggleBtn.setAttribute('aria-pressed', 'true');
+                this.toggleBtn.classList.add('dj-active');
+                this.discEl.classList.add('dj-mode');
+
+                this.ensureAudioGraph();
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+
+                // Keep normal playback running instead of stopping the track
+                this.audioEl.preservesPitch = false;
+                this.audioEl.playbackRate = 1;
+                if (this.audioEl.paused && this.audioEl.getAttribute('src')) {
+                    state.playbackDesired = true;
+                    safePlay(state.loadToken);
+                }
+
+                this.angularVel = this.baseOmega;
+                this.lastRafMs = performance.now();
+                setStatus('DJ Mode on — spin the disc ring to bend/scratch.', 'info');
+                this.startLoop();
+                this.refreshRollingWindow();
+            }
+
+            exit() {
+                this.enabled = false;
+                this.releaseDrag();
+                this.stopLoop();
+                this.stopGrain();
+                this.scratchWindow?.clear();
+
+                this.audioEl.playbackRate = 1;
+                if (this.ctx && this.deckGain) {
+                    this.deckGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.03);
+                }
+
+                this.toggleBtn.setAttribute('aria-pressed', 'false');
+                this.toggleBtn.classList.remove('dj-active');
+                this.discEl.classList.remove('dj-mode');
+                this.discEl.style.transform = '';
+                setStatus('');
+            }
+
+            onTrackChanged() {
+                this.stopGrain();
+                this.scratchWindow?.clear();
+                this.audioEl.playbackRate = 1;
+                if (this.enabled) this.refreshRollingWindow();
+            }
+
+            reset() {
+                this.scratchWindow?.clear();
+                if (this.enabled) this.exit();
+            }
+
+            onPointerDown(e) {
+                if (!this.enabled) return;
+                if (!this.isOnVisibleDisc(e.clientX, e.clientY)) return;
+
+                e.preventDefault();
+                this.dragging = true;
+                this.activePointerId = e.pointerId;
+                this.discEl.classList.add('dj-grabbing');
+                try { this.discEl.setPointerCapture(e.pointerId); } catch {}
+
+                this.lastAngle = this.getPointerAngle(e.clientX, e.clientY);
+                this.lastMoveMs = performance.now();
+                this.angularVel = 0;
+
+                if (this.ctx && this.deckGain) {
+                    this.deckGain.gain.setTargetAtTime(0.08, this.ctx.currentTime, 0.015);
+                }
+                this.refreshRollingWindow();
+            }
+
+            onPointerMove(e) {
+                if (!this.enabled || !this.dragging || e.pointerId !== this.activePointerId) return;
+                e.preventDefault();
+
+                const now = performance.now();
+                const nextAngle = this.getPointerAngle(e.clientX, e.clientY);
+                const delta = this.normalizeDelta(nextAngle - this.lastAngle);
+                if (Math.abs(delta) < 0.004) return;
+
+                const dtSec = Math.max((now - this.lastMoveMs) / 1000, 0.008);
+                this.visualAngle += delta;
                 this.discEl.style.transform = `rotate(${this.visualAngle}rad)`;
+
+                const omega = delta / dtSec;
+                const ratio = Math.max(-3.0, Math.min(3.0, omega / this.baseOmega));
+                this.angularVel = ratio * this.baseOmega;
+
+                const dur = Number.isFinite(this.audioEl.duration) ? this.audioEl.duration : 0;
+                if (dur > 0) {
+                    const nextTime = Math.max(0, Math.min(dur - 0.05, this.audioEl.currentTime + delta / this.baseOmega));
+                    this.audioEl.currentTime = nextTime;
+                }
+
+                this.audioEl.playbackRate = Math.max(0.35, Math.min(2.2, Math.abs(ratio) || 1));
+                this.refreshRollingWindow();
+                this.triggerSmoothGrain(ratio, now);
+
+                this.lastAngle = nextAngle;
+                this.lastMoveMs = now;
             }
 
-            this.rafId = requestAnimationFrame(tick);
-        };
-        this.rafId = requestAnimationFrame(tick);
-    }
+            onPointerUp(e) {
+                if (!this.dragging) return;
+                if (e && this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
+                this.releaseDrag();
+            }
 
-    stopLoop() {
-        if (this.rafId) {
-            cancelAnimationFrame(this.rafId);
-            this.rafId = null;
+            releaseDrag() {
+                if (!this.dragging) return;
+                this.dragging = false;
+                this.activePointerId = null;
+                this.discEl.classList.remove('dj-grabbing');
+                this.stopGrain();
+
+                this.audioEl.playbackRate = 1;
+                if (this.ctx && this.deckGain) {
+                    this.deckGain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.04);
+                }
+                if (this.audioEl.paused && this.audioEl.getAttribute('src')) {
+                    safePlay(state.loadToken);
+                }
+            }
+
+            triggerSmoothGrain(ratio, nowMs) {
+                const win = this.scratchWindow;
+                if (!this.ctx || !win || !win.forwardBuffer || !this.dragging) return;
+                if (nowMs - this.lastGrainMs < 65) return;
+                this.lastGrainMs = nowMs;
+
+                const reverse = ratio < 0;
+                const activeBuffer = reverse && win.reverseBuffer ? win.reverseBuffer : win.forwardBuffer;
+                const sampleRate = activeBuffer.sampleRate;
+                const grainSec = 0.16;
+                const grainLen = Math.floor(sampleRate * grainSec);
+                if (activeBuffer.length <= grainLen) return;
+
+                const relSec = Math.max(0, Math.min(win.endSec - win.startSec, (this.audioEl.currentTime || 0) - win.startSec));
+                const centerSample = Math.floor(relSec * sampleRate);
+                const startSample = reverse
+                    ? Math.max(0, Math.min(activeBuffer.length - grainLen, activeBuffer.length - centerSample - grainLen))
+                    : Math.max(0, Math.min(activeBuffer.length - grainLen, centerSample));
+
+                const grainBuffer = this.ctx.createBuffer(activeBuffer.numberOfChannels, grainLen, sampleRate);
+                for (let ch = 0; ch < activeBuffer.numberOfChannels; ch++) {
+                    const src = activeBuffer.getChannelData(ch);
+                    const dst = grainBuffer.getChannelData(ch);
+                    for (let i = 0; i < grainLen; i++) {
+                        const env = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (grainLen - 1)));
+                        dst[i] = src[startSample + i] * env;
+                    }
+                }
+
+                this.stopGrain();
+                const node = this.ctx.createBufferSource();
+                node.buffer = grainBuffer;
+                node.playbackRate.value = Math.max(0.4, Math.min(2.4, Math.abs(ratio)));
+
+                const cutoff = Math.min(12000, Math.max(900, Math.abs(ratio) * 3200));
+                this.scratchFilter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.02);
+                this.scratchGain.gain.setTargetAtTime((Number(this.audioEl.volume) || 0.8) * 0.8, this.ctx.currentTime, 0.015);
+
+                node.connect(this.scratchFilter);
+                node.start();
+                this.activeGrain = node;
+            }
+
+            stopGrain() {
+                if (!this.activeGrain) return;
+                try { this.activeGrain.stop(); } catch {}
+                try { this.activeGrain.disconnect(); } catch {}
+                this.activeGrain = null;
+            }
+
+            startLoop() {
+                this.stopLoop();
+                this.lastRafMs = performance.now();
+                const tick = (now) => {
+                    if (!this.enabled) return;
+                    const dt = Math.min((now - this.lastRafMs) / 1000, 0.05);
+                    this.lastRafMs = now;
+
+                    // Visual platter only; never triggers scratch audio without active touch
+                    if (!this.dragging) {
+                        const spinOmega = this.audioEl.paused ? 0 : this.baseOmega;
+                        this.visualAngle += spinOmega * dt;
+                        this.discEl.style.transform = `rotate(${this.visualAngle}rad)`;
+                    }
+
+                    this.rafId = requestAnimationFrame(tick);
+                };
+                this.rafId = requestAnimationFrame(tick);
+            }
+
+            stopLoop() {
+                if (this.rafId) {
+                    cancelAnimationFrame(this.rafId);
+                    this.rafId = null;
+                }
+            }
         }
-    }
-}
 
         const djController = new VinylDjController({
             audioEl: audioPlayer,
@@ -1198,7 +1258,6 @@ class VinylDjController {
             rpm: 33.33
         });
 
-        // Cancel any in-flight side-lane, cache, or fallback fetches when switching tracks
         function abortBackgroundFetches() {
             if (state.metaController) {
                 state.metaController.abort();
@@ -1216,7 +1275,6 @@ class VinylDjController {
             state.fallbackInFlightFor = null;
         }
 
-        // SIDE LANE: Lightweight Range fetch (256 KB) for cover art & artist tags
         async function fetchSideLaneMetadata(index, token) {
             const track = state.playlist[index];
             if (!track || track.isLocal || track.metaLoaded || track.metaSkipped) return;
@@ -1242,27 +1300,10 @@ class VinylDjController {
                 const contentRange = res.headers.get('content-range') || '';
                 const contentLength = Number(res.headers.get('content-length') || 0);
 
-                if (res.status !== 206) {
+                if (res.status !== 206 || !isAudioContentType(contentType)) {
                     cancelResponseBody(res);
                     track.metaSkipped = true;
                     controller.abort();
-                    console.warn('[AudioPlayer] Side-lane metadata skipped (expected 206):', {
-                        status: res.status,
-                        contentType,
-                        trackSrc: track.src
-                    });
-                    return;
-                }
-
-                if (!isAudioContentType(contentType)) {
-                    cancelResponseBody(res);
-                    track.metaSkipped = true;
-                    controller.abort();
-                    console.warn('[AudioPlayer] Side-lane metadata skipped (non-audio Content-Type):', {
-                        status: res.status,
-                        contentType,
-                        trackSrc: track.src
-                    });
                     return;
                 }
 
@@ -1270,11 +1311,6 @@ class VinylDjController {
                     cancelResponseBody(res);
                     track.metaSkipped = true;
                     controller.abort();
-                    console.warn('[AudioPlayer] Side-lane metadata skipped (unexpected range size):', {
-                        contentRange,
-                        contentLength,
-                        trackSrc: track.src
-                    });
                     return;
                 }
 
@@ -1282,7 +1318,6 @@ class VinylDjController {
                 if (controller.signal.aborted || state.loadToken !== token) return;
                 if (await looksLikeHtmlBlob(chunk)) {
                     track.metaSkipped = true;
-                    console.warn('[AudioPlayer] Side-lane metadata aborted (HTML payload detected).');
                     return;
                 }
 
@@ -1311,20 +1346,12 @@ class VinylDjController {
             }
         }
 
-        // GUARDED FALLBACK: One-shot fetch -> Blob URL when <audio> fails with CORP/NotSameSite/network/source error
         async function attemptGuardedFallback(index, token, reason, bypassSizeGuard = false) {
             const track = state.playlist[index];
             if (!track || track.isLocal || state.loadToken !== token) return false;
 
-            if (state.fallbackInFlightFor === track.src) {
-                logAudioEvent('fallback-already-inflight', { reason }, 'warn');
-                return true;
-            }
-
-            if (!bypassSizeGuard && state.fallbackAttemptedFor.has(track.src)) {
-                logAudioEvent('fallback-skipped-already-attempted', { reason }, 'warn');
-                return false;
-            }
+            if (state.fallbackInFlightFor === track.src) return true;
+            if (!bypassSizeGuard && state.fallbackAttemptedFor.has(track.src)) return false;
 
             const proxyUrl = getProxyUrl(track.src);
             if (!proxyUrl) {
@@ -1355,7 +1382,6 @@ class VinylDjController {
                     cancelResponseBody(res);
                     return false;
                 }
-
                 if (!res.ok) {
                     cancelResponseBody(res);
                     throw new Error(`Proxy responded with HTTP ${res.status}`);
@@ -1381,30 +1407,13 @@ class VinylDjController {
                         },
                         'Load anyway'
                     );
-                    logAudioEvent('fallback-blocked-size-guard', { contentLength, limit: MAX_FALLBACK_BYTES }, 'warn');
                     return true;
                 }
 
                 const blob = await res.blob();
                 if (controller.signal.aborted || state.loadToken !== token) return false;
-
                 if (await looksLikeHtmlBlob(blob)) {
                     throw new Error('Google Drive returned an HTML page instead of audio.');
-                }
-
-                if (!bypassSizeGuard && blob.size > MAX_FALLBACK_BYTES) {
-                    setPlayState(false);
-                    state.playbackDesired = false;
-                    setStatus(
-                        `Downloaded audio exceeds ${formatBytes(MAX_FALLBACK_BYTES)}.`,
-                        'warn',
-                        () => {
-                            state.playbackDesired = true;
-                            attemptGuardedFallback(index, token, 'manual-size-override', true);
-                        },
-                        'Load anyway'
-                    );
-                    return true;
                 }
 
                 revokeFallbackBlob();
@@ -1415,25 +1424,8 @@ class VinylDjController {
                 audioPlayer.src = blobUrl;
                 audioPlayer.load();
                 setStatus('Playing via fallback buffer.', 'info');
-                logAudioEvent('fallback-ready', { blobSize: blob.size, blobType: blob.type || contentType });
 
-                if (!track.art) {
-                    extractMetadata(blob).then((meta) => {
-                        if (state.loadToken !== token || state.currentIndex !== index) return;
-                        track.metaLoaded = true;
-                        if (meta.title) track.title = cleanTrackString(meta.title) || track.title;
-                        if (meta.artist) track.artist = meta.artist;
-                        if (meta.art) {
-                            track.art = meta.art;
-                            applyArtwork(meta.art);
-                        }
-                        songTitle.textContent = track.title || 'Unknown Title';
-                        songArtist.textContent = sanitizeArtist(track.artist) || 'Unknown Artist';
-                        updatePlaylistUI();
-                    });
-                }
-
-                if (state.playbackDesired && !djController.enabled) {
+                if (state.playbackDesired) {
                     await safePlay(token);
                 }
                 return true;
@@ -1443,23 +1435,17 @@ class VinylDjController {
                 setPlayState(false);
                 state.playbackDesired = false;
                 const msg = err && err.message ? err.message : 'Fallback playback failed.';
-                logAudioEvent('fallback-failed', { errorMessage: msg }, 'error');
                 setStatus(msg, 'error', () => {
                     state.fallbackAttemptedFor.delete(track.src);
                     loadTrack(index, true);
                 });
                 return false;
             } finally {
-                if (state.fallbackController === controller) {
-                    state.fallbackController = null;
-                }
-                if (state.fallbackInFlightFor === track.src) {
-                    state.fallbackInFlightFor = null;
-                }
+                if (state.fallbackController === controller) state.fallbackController = null;
+                if (state.fallbackInFlightFor === track.src) state.fallbackInFlightFor = null;
             }
         }
 
-        // CACHE LANE: Silently promote the current track to a blobUrl after user listens past 25%
         async function promoteTrackToBlobCache(index) {
             const track = state.playlist[index];
             if (
@@ -1492,7 +1478,6 @@ class VinylDjController {
                 const contentLength = Number(res.headers.get('content-length') || 0);
                 if (!isAudioContentType(contentType) || (contentLength > MAX_FALLBACK_BYTES)) {
                     cancelResponseBody(res);
-                    console.warn('[AudioPlayer] Background cache skipped:', { contentType, contentLength });
                     return;
                 }
 
@@ -1500,38 +1485,16 @@ class VinylDjController {
                 if (controller.signal.aborted) return;
                 if (await looksLikeHtmlBlob(blob)) return;
 
-                if (track.blobUrl) {
-                    URL.revokeObjectURL(track.blobUrl);
-                }
+                if (track.blobUrl) URL.revokeObjectURL(track.blobUrl);
                 track.blobUrl = URL.createObjectURL(blob);
                 touchBlobLRU(index);
-
-                if (!track.art) {
-                    const meta = await extractMetadata(blob);
-                    track.metaLoaded = true;
-                    if (meta.title) track.title = cleanTrackString(meta.title) || track.title;
-                    if (meta.artist) track.artist = meta.artist;
-                    if (meta.art) {
-                        track.art = meta.art;
-                        if (state.currentIndex === index) applyArtwork(meta.art);
-                    }
-                    if (state.currentIndex === index) {
-                        songTitle.textContent = track.title || 'Unknown Title';
-                        songArtist.textContent = sanitizeArtist(track.artist) || 'Unknown Artist';
-                    }
-                    updatePlaylistUI();
-                }
             } catch (err) {
                 if (err && err.name !== 'AbortError') {
                     console.warn('[AudioPlayer] Background blob promotion failed:', err);
                 }
             } finally {
-                if (state.cacheController === controller) {
-                    state.cacheController = null;
-                }
-                if (state.promotionStartedFor === track.src) {
-                    state.promotionStartedFor = null;
-                }
+                if (state.cacheController === controller) state.cacheController = null;
+                if (state.promotionStartedFor === track.src) state.promotionStartedFor = null;
             }
         }
 
@@ -1546,44 +1509,24 @@ class VinylDjController {
             }
         }
 
-        // Guarded play() wrapper so rejected promises reset UI cleanly without noise on AbortError
         function safePlay(expectedToken = state.loadToken) {
             return audioPlayer.play()
                 .then(() => {
-                    if (state.loadToken === expectedToken) {
-                        setPlayState(true);
-                    }
+                    if (state.loadToken === expectedToken) setPlayState(true);
                 })
                 .catch((err) => {
                     if (state.loadToken !== expectedToken) return;
-                    if (err && err.name === 'AbortError') {
-                        return;
-                    }
-                    logAudioEvent('play-promise-rejected', {
-                        errorName: err ? err.name : 'UnknownError',
-                        errorMessage: err ? err.message : String(err)
-                    }, 'warn');
+                    if (err && err.name === 'AbortError') return;
                     setPlayState(false);
-
                     const track = getActiveTrack();
                     if (track && state.fallbackInFlightFor === track.src) return;
-
                     if (err && err.name === 'NotAllowedError') {
                         state.playbackDesired = false;
                         setStatus('Tap Play to start audio.', 'info');
-                    } else if (!audioPlayer.error && track && !track.isLocal) {
-                        const msg = err && err.message ? err.message : '';
-                        if (/NotSameSite|no supported source/i.test(msg)) {
-                            attemptGuardedFallback(state.currentIndex, expectedToken, 'play-rejection-notsamesite');
-                        } else {
-                            state.playbackDesired = false;
-                            setStatus('Unable to start playback.', 'error', () => loadTrack(state.currentIndex, true));
-                        }
                     }
                 });
         }
 
-        // TWO-LANE LOAD: Instant stream (or cached blob) + parallel metadata fetch
         function loadTrack(index, autoPlay = false) {
             if (index < 0 || index >= state.playlist.length) return;
 
@@ -1626,7 +1569,7 @@ class VinylDjController {
 
             djController.onTrackChanged();
 
-            if (shouldPlay && !djController.enabled) {
+            if (shouldPlay) {
                 safePlay(token);
             }
         }
@@ -1648,21 +1591,6 @@ class VinylDjController {
                 return;
             }
 
-            if (djController.enabled) {
-                if (Math.abs(djController.angularVel) > 0.25) {
-                    djController.angularVel = 0;
-                    djController.stopGrain();
-                    state.playbackDesired = false;
-                    setPlayState(false);
-                } else {
-                    djController.angularVel = djController.baseOmega;
-                    state.playbackDesired = true;
-                    setPlayState(true);
-                    djController.ensureDecodedForActiveTrack();
-                }
-                return;
-            }
-
             if (audioPlayer.paused) {
                 state.playbackDesired = true;
                 if (audioPlayer.error && track && !track.isLocal) {
@@ -1681,12 +1609,6 @@ class VinylDjController {
         function restartTrack() {
             if (!audioPlayer.getAttribute('src')) return;
             audioPlayer.currentTime = 0;
-            djController.playheadSec = 0;
-            if (djController.enabled) {
-                progressBar.value = 0;
-                subTimeStart.textContent = '0:00';
-                return;
-            }
             if (audioPlayer.paused) {
                 state.playbackDesired = true;
                 safePlay(state.loadToken);
@@ -1696,18 +1618,15 @@ class VinylDjController {
         function playNextTrack() {
             if (state.playlist.length === 0) return;
             if (state.isShuffle) {
-                const randomIndex = Math.floor(Math.random() * state.playlist.length);
-                loadTrack(randomIndex, true);
+                loadTrack(Math.floor(Math.random() * state.playlist.length), true);
             } else {
-                const nextIndex = (state.currentIndex + 1) % state.playlist.length;
-                loadTrack(nextIndex, true);
+                loadTrack((state.currentIndex + 1) % state.playlist.length, true);
             }
         }
 
         function playPrevTrack() {
             if (state.playlist.length === 0) return;
-            let prevIndex = state.currentIndex - 1;
-            if (prevIndex < 0) prevIndex = state.playlist.length - 1;
+            const prevIndex = state.currentIndex - 1 < 0 ? state.playlist.length - 1 : state.currentIndex - 1;
             loadTrack(prevIndex, true);
         }
 
@@ -1793,9 +1712,7 @@ class VinylDjController {
         }
 
         function clearPlaylistCache() {
-            try {
-                localStorage.removeItem(PLAYLIST_CACHE_KEY);
-            } catch {}
+            try { localStorage.removeItem(PLAYLIST_CACHE_KEY); } catch {}
             state.fallbackAttemptedFor.clear();
             setStatus('Playlist cache cleared.', 'info');
         }
@@ -1812,8 +1729,7 @@ class VinylDjController {
                 try {
                     const cached = localStorage.getItem(PLAYLIST_CACHE_KEY);
                     if (cached) {
-                        const parsedCache = JSON.parse(cached);
-                        const mappedCache = mapDriveData(parsedCache);
+                        const mappedCache = mapDriveData(JSON.parse(cached));
                         if (mappedCache.length > 0) {
                             state.playlist = mappedCache;
                             updatePlaylistUI();
@@ -1824,15 +1740,11 @@ class VinylDjController {
                         }
                     }
                 } catch {
-                    try {
-                        localStorage.removeItem(PLAYLIST_CACHE_KEY);
-                    } catch {}
+                    try { localStorage.removeItem(PLAYLIST_CACHE_KEY); } catch {}
                 }
             }
 
-            const cacheBustUrl = forceRefresh
-                ? `${GOOGLE_DRIVE_API_URL}?_t=${Date.now()}`
-                : GOOGLE_DRIVE_API_URL;
+            const cacheBustUrl = forceRefresh ? `${GOOGLE_DRIVE_API_URL}?_t=${Date.now()}` : GOOGLE_DRIVE_API_URL;
 
             fetch(cacheBustUrl)
                 .then((res) => {
@@ -1866,8 +1778,7 @@ class VinylDjController {
                             });
                             state.playlist = [...merged, ...localTracks];
                             if (currentTrack) {
-                                const newIdx = state.playlist.findIndex(t => t.src === currentTrack.src);
-                                state.currentIndex = newIdx;
+                                state.currentIndex = state.playlist.findIndex(t => t.src === currentTrack.src);
                             }
                             updatePlaylistUI();
                         }
@@ -1903,9 +1814,7 @@ class VinylDjController {
         window.addEventListener('pagehide', (e) => {
             abortBackgroundFetches();
             djController.reset();
-            if (!e.persisted) {
-                revokeAllBlobUrls();
-            }
+            if (!e.persisted) revokeAllBlobUrls();
         });
 
         window.onload = () => {
@@ -1921,41 +1830,29 @@ class VinylDjController {
             });
 
             audioPlayer.addEventListener('loadedmetadata', () => {
-                logAudioEvent('loadedmetadata', { duration: audioPlayer.duration });
                 if (Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0) {
                     subTimeEnd.textContent = formatTime(audioPlayer.duration);
                 }
             });
 
             audioPlayer.addEventListener('canplay', () => {
-                logAudioEvent('canplay');
                 if (!state.isUsingFallbackBlob && !audioPlayer.error && !djController.enabled) {
                     setStatus('');
                 }
             });
 
             audioPlayer.addEventListener('play', () => setPlayState(true));
-
             audioPlayer.addEventListener('playing', () => {
                 setPlayState(true);
-                if (!state.isUsingFallbackBlob && !djController.enabled) {
-                    setStatus('');
-                }
+                if (!state.isUsingFallbackBlob && !djController.enabled) setStatus('');
             });
-
             audioPlayer.addEventListener('pause', () => {
                 if (!djController.enabled) setPlayState(false);
             });
-
             audioPlayer.addEventListener('stalled', () => {
-                logAudioEvent('stalled', {}, 'warn');
                 if (state.playbackDesired && !state.isUsingFallbackBlob && !djController.enabled) {
                     setStatus('Buffering stalled…', 'warn');
                 }
-            });
-
-            audioPlayer.addEventListener('abort', () => {
-                logAudioEvent('abort');
             });
 
             audioPlayer.addEventListener('error', () => {
@@ -1965,54 +1862,26 @@ class VinylDjController {
                 const errMsg = mediaErr && mediaErr.message ? mediaErr.message : '';
                 const currentToken = state.loadToken;
 
-                logAudioEvent('error', { errorCode: errCode, errorMessage: errMsg }, 'error');
-
                 const shouldTryFallback = Boolean(
                     track &&
                     !track.isLocal &&
                     !state.isUsingFallbackBlob &&
                     !(audioPlayer.currentSrc && audioPlayer.currentSrc.startsWith('blob:')) &&
-                    (
-                        errCode === 2 ||
-                        errCode === 4 ||
-                        /NotSameSite|no supported source/i.test(errMsg)
-                    )
+                    (errCode === 2 || errCode === 4 || /NotSameSite|no supported source/i.test(errMsg))
                 );
 
                 if (shouldTryFallback) {
                     setPlayState(false);
-                    attemptGuardedFallback(
-                        state.currentIndex,
-                        currentToken,
-                        MEDIA_ERROR_NAMES[errCode] || 'media-error'
-                    ).then((handled) => {
-                        if (!handled && state.loadToken === currentToken && state.fallbackInFlightFor !== track.src) {
-                            state.playbackDesired = false;
-                            setPlayState(false);
-                            setStatus('Playback failed. Try again.', 'error', () => {
-                                state.fallbackAttemptedFor.delete(track.src);
-                                loadTrack(state.currentIndex, true);
-                            });
-                        }
-                    });
+                    attemptGuardedFallback(state.currentIndex, currentToken, MEDIA_ERROR_NAMES[errCode] || 'media-error');
                     return;
                 }
 
                 state.playbackDesired = false;
                 setPlayState(false);
-                const label = MEDIA_ERROR_NAMES[errCode] || 'Playback error';
-                setStatus(
-                    errCode === 3 ? 'Audio decode failed.' : `${label}.`,
-                    'error',
-                    track ? () => {
-                        if (!track.isLocal) state.fallbackAttemptedFor.delete(track.src);
-                        loadTrack(state.currentIndex, true);
-                    } : null
-                );
+                setStatus(`${MEDIA_ERROR_NAMES[errCode] || 'Playback error'}.`, 'error');
             });
 
             audioPlayer.addEventListener('timeupdate', () => {
-                if (djController.enabled) return;
                 if (Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0) {
                     const progress = (audioPlayer.currentTime / audioPlayer.duration) * 100;
                     progressBar.value = progress;
@@ -2022,15 +1891,10 @@ class VinylDjController {
                     if (progress >= 25 && state.currentIndex >= 0) {
                         promoteTrackToBlobCache(state.currentIndex);
                     }
-                } else {
-                    progressBar.value = 0;
-                    subTimeStart.textContent = '0:00';
-                    subTimeEnd.textContent = '0:00';
                 }
             });
 
             audioPlayer.addEventListener('ended', () => {
-                if (djController.enabled) return;
                 if (state.repeatMode === 'one') {
                     audioPlayer.currentTime = 0;
                     state.playbackDesired = true;
@@ -2046,12 +1910,8 @@ class VinylDjController {
             nextBtn.onclick = playNextTrack;
 
             progressBar.addEventListener('input', (e) => {
-                const dur = djController.buffer?.duration || (Number.isFinite(audioPlayer.duration) ? audioPlayer.duration : 0);
-                if (dur > 0) {
-                    const nextSec = (e.target.value / 100) * dur;
-                    audioPlayer.currentTime = Math.min(nextSec, Number.isFinite(audioPlayer.duration) ? audioPlayer.duration : nextSec);
-                    djController.playheadSec = nextSec;
-                    subTimeStart.textContent = formatTime(nextSec);
+                if (Number.isFinite(audioPlayer.duration) && audioPlayer.duration > 0) {
+                    audioPlayer.currentTime = (e.target.value / 100) * audioPlayer.duration;
                 }
             });
 
@@ -2059,13 +1919,9 @@ class VinylDjController {
                 const vol = Number(e.target.value);
                 audioPlayer.volume = vol;
                 djController.setGain(vol);
-                if (vol === 0) {
-                    volumeIcon.setAttribute('data-lucide', 'volume-x');
-                } else if (vol < 0.5) {
-                    volumeIcon.setAttribute('data-lucide', 'volume-1');
-                } else {
-                    volumeIcon.setAttribute('data-lucide', 'volume-2');
-                }
+                if (vol === 0) volumeIcon.setAttribute('data-lucide', 'volume-x');
+                else if (vol < 0.5) volumeIcon.setAttribute('data-lucide', 'volume-1');
+                else volumeIcon.setAttribute('data-lucide', 'volume-2');
                 if (window.lucide) lucide.createIcons();
             });
 
